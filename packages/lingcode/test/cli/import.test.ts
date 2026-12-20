@@ -1,10 +1,21 @@
 import { test, expect } from "bun:test"
+import { prSessionUrl } from "../../src/cli/cmd/pr"
 import {
   parseShareUrl,
   shouldAttachShareAuthHeaders,
   transformShareData,
   type ShareData,
 } from "../../src/cli/cmd/import"
+
+test("PR sessions use importable share links and stay on the supported host", () => {
+  for (const route of ["share", "s"]) {
+    const url = prSessionUrl(`[Session](https://opncd.ai/${route}/test_id-123)`)
+    expect(url).toBe("https://opncd.ai/share/test_id-123")
+    expect(parseShareUrl(url ?? "")).toBe("test_id-123")
+  }
+  expect(prSessionUrl("https://other.example.com/share/id")).toBeUndefined()
+  expect(prSessionUrl("No linked session")).toBeUndefined()
+})
 
 // parseShareUrl tests
 test("parses valid share URLs", () => {

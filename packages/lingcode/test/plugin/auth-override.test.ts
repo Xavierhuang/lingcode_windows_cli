@@ -43,6 +43,18 @@ function layer(directory: string, plugins: string[]) {
 }
 
 describe("plugin.auth-override", () => {
+  it.instance("registers both bundled GitLab and Poe authentication methods", () =>
+    Effect.gen(function* () {
+      const tmp = yield* TestInstance
+      const methods = yield* ProviderAuth.Service.use((svc) => svc.methods()).pipe(
+        Effect.provide(layer(tmp.directory, [])),
+      )
+      for (const id of ["gitlab", "poe"]) {
+        expect(methods[ProviderID.make(id)].map((method) => method.type)).toEqual(["oauth", "api"])
+      }
+    }),
+  )
+
   it.instance(
     "user plugin overrides built-in github-copilot auth",
     () =>

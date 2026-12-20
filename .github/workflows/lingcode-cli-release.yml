@@ -46,9 +46,19 @@ jobs:
 
       - uses: ./.github/actions/setup-bun
 
-      - name: Check terminal and sign-in behavior
+      - name: Type-check the CLI before packaging
         working-directory: packages/lingcode
-        run: bun test ./test/cli/terminal-workspace.test.ts ./test/cli/terminal-release.test.ts ./test/cli/tui/thread.test.ts ./test/cli/tui/theme-store.test.ts
+        run: bun typecheck
+
+      - name: Check the provider catalog and plugin
+        working-directory: packages/core
+        run: bun test ./test/plugin/provider-opencode.test.ts
+
+      - name: Check terminal, provider and sign-in behavior
+        working-directory: packages/lingcode
+        run: |
+          bun test --timeout 30000 ./test/cli/terminal-workspace.test.ts ./test/cli/terminal-release.test.ts ./test/cli/tui/thread.test.ts ./test/cli/tui/theme-store.test.ts
+          bun test --timeout 30000 ./test/tool/websearch.test.ts ./test/plugin/auth-override.test.ts ./test/cli/import.test.ts
 
       - name: Install zip
         run: command -v zip || (sudo apt-get update && sudo apt-get install -y zip)
