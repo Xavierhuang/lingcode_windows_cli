@@ -83,4 +83,26 @@ jobs:
             fi
             "$exe" --version
             python packages/lingcode/script/test-terminal.py "$(python -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$exe" | tr -d '\r')"
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              sh packages/lingcode/script/test-pr.sh "$exe"
+            fi
           done
+      - name: Check the corresponding musl builds on Alpine
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          set -euo pipefail
+          for target in $TARGETS; do
+            sha256sum "lingcode-$target-musl.zip"
+            unzip -q "lingcode-$target-musl.zip"
+          done
+          docker run --rm -e TARGETS -v "$PWD:/checks:ro" alpine:3.22 sh -ec '
+            apk add --no-cache ca-certificates git python3 py3-pexpect libstdc++ libgcc bash
+            for target in $TARGETS; do
+              exe="/checks/lingcode-$target-musl/bin/lingcode"
+              "$exe" --version
+              sh /checks/packages/lingcode/script/test-pr.sh "$exe"
+              python3 /checks/packages/lingcode/script/test-terminal.py "$exe"
+            done'
