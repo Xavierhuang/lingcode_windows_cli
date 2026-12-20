@@ -116,7 +116,7 @@ export function requireLoginOrExit(): void {
   UI.println(`Sign in on the website to get your LingModel token ${dim}(free + Pro tiers)${reset}:`)
   UI.println(`  ${UI.Style.TEXT_INFO}${LOGIN_URL}${reset}`)
   UI.empty()
-  UI.println(`Then connect the CLI with:`)
+  UI.println("To sign in via your browser, run lingcode login. For manual entry, use:")
   UI.println(`  ${b}lingcode providers login${reset}`)
   UI.empty()
   UI.println(

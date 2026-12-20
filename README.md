@@ -41,8 +41,8 @@ iwr -useb https://lingcode.dev/install-cli.ps1 | iex
 
 Installs to `%LOCALAPPDATA%\Programs\lingcode\`, adds it to the User PATH,
 broadcasts a settings-change event so new terminals see the change without
-reboot. The binary is unsigned in v0.9.x — Windows Defender SmartScreen
-will warn on first run; click "More info" → "Run anyway".
+reboot. Windows builds in v0.9.x are unsigned. Check the download against
+`SHA256SUMS` on the release page before running it.
 
 ### macOS
 
@@ -75,12 +75,22 @@ lingcode acp
 For **LingModel** (the managed lingcode.dev provider, free + Pro tiers):
 
 ```sh
-# Get a token at https://lingcode.dev/cli-token.html (token starts with lcat_)
-lingcode providers login    # pick "LingModel" from the list
-
-# Then call it like any other provider
-lingcode run --provider lingmodel --model lingmodel-standard "ping"
+lingcode login
+lingcode tui --provider lingmodel
+lingcode run --provider lingmodel "ping"
 ```
+
+Sign in with your browser on the same computer. If you work over SSH, use
+`lingcode providers login` for manual token entry. In a local session,
+`/login` renews your LingModel credentials.
+
+Use `/sessions`, `/new`, `/fork`, `/undo` and `/redo` to manage your work.
+Linux uses the interactive session picker. On Windows, use `/switch N` after
+`/sessions`, submit a follow-up to queue it, and use `/cancel` to stop work.
+Windows keeps the classic text prompt available via bare `lingcode`.
+
+Run `lingcode upgrade` to update. If an older Linux build cannot detect your
+installation, rerun the official Linux installer above.
 
 LingModel exposes a single model: `lingmodel-standard`. (All requests resolve
 to the managed upstream server-side — the former pro/advanced/fast tiers were
@@ -145,10 +155,10 @@ The 12 packages we deleted from upstream opencode are listed in STATUS.md.
 
 Open PRs, bugs, feature requests at [github.com/Xavierhuang/LingCode](https://github.com/Xavierhuang/LingCode).
 
-Before working on anything bigger than a typo, check `STATUS.md` for what's
-currently broken or partially wired — there's a lot of in-flight work and
-some pipeline steps (e.g., `lingcode upgrade`) are intentionally neutralized
-in v0.9.x.
+The `lingcode-cli-release` workflow builds Windows and Linux archives, checks
+their versionless aliases, and stages a GitHub draft. Verify the native smoke
+tests before publishing it as latest. Then deploy the release's
+`cliv2-latest.json` with the website so existing installations can find it.
 
 ## Attribution
 

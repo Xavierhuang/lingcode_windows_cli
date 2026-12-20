@@ -1,3 +1,4 @@
+import { signIn } from "@/cli/lingmodel-login"
 import { render, TimeToFirstDraw, useRenderer, useTerminalDimensions } from "@opentui/solid"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import * as Clipboard from "@tui/util/clipboard"
@@ -443,6 +444,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
   )
 
   const connected = useConnected()
+  let signingIn = false
   const appCommands = createMemo(() =>
     [
       {
@@ -588,6 +590,33 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
           local.agent.move(-1)
         },
       },
+      ...(args.localLogin
+        ? [{
+            name: "lingmodel.login",
+            title: "Sign in to LingModel",
+            category: "Provider",
+            slashName: "login",
+            run: async () => {
+              if (signingIn) return
+              signingIn = true
+              dialog.clear()
+              try {
+                await signIn(() => toast.show({
+                  variant: "info",
+                  message: "Finish signing in in your browser. If it does not open, run lingcode login --no-browser.",
+                  duration: 8000,
+                }))
+                await sdk.client.instance.dispose()
+                await sync.bootstrap()
+                toast.show({ variant: "success", message: "Signed in to LingModel" })
+              } catch (error) {
+                toast.show({ variant: "error", message: error instanceof Error ? error.message : "Sign-in failed" })
+              } finally {
+                signingIn = false
+              }
+            },
+          }]
+        : []),
       {
         name: "provider.connect",
         title: "Connect provider",

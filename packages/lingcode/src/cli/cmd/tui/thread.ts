@@ -1,3 +1,4 @@
+import { resolveModel } from "@/cli/terminal"
 import { cmd } from "@/cli/cmd/cmd"
 import { Rpc } from "@/util/rpc"
 import { type rpc } from "./worker"
@@ -86,6 +87,10 @@ export const TuiThreadCommand = cmd({
         type: "string",
         describe: "path to start lingcode in",
       })
+      .option("provider", {
+        type: "string",
+        describe: "provider ID (lingmodel defaults to lingmodel-standard)",
+      })
       .option("model", {
         type: "string",
         alias: ["m"],
@@ -116,6 +121,7 @@ export const TuiThreadCommand = cmd({
   handler: async (args) => {
     // Require a usable credential before booting the TUI; otherwise the session
     // would just fail on the first prompt. Prints a sign-in message and exits.
+    const model = resolveModel(args.provider, args.model)
     requireLoginOrExit()
 
     // On Windows the full-screen TUI (opentui) crashes on Bun-for-Windows, so
@@ -123,16 +129,18 @@ export const TuiThreadCommand = cmd({
     // by delegating to `lingcode run` (no message → starts an empty REPL).
     if (process.platform === "win32") {
       const fwd = ["run"]
-      if (args.prompt) fwd.push(String(args.prompt))
-      if (args.model) fwd.push("--model", String(args.model))
+      if (args._[0] === "tui") fwd.push("--terminal")
+      if (model) fwd.push("--model", model)
       if (args.agent) fwd.push("--agent", String(args.agent))
       if (args.continue) fwd.push("--continue")
       if (args.session) fwd.push("--session", String(args.session))
       if (args.fork) fwd.push("--fork")
       if (args.project) fwd.push("--dir", String(args.project))
+      if (args.prompt) fwd.push("--", String(args.prompt))
       const { spawnSync } = await import("node:child_process")
       const res = spawnSync(process.execPath, fwd, { stdio: "inherit" })
-      process.exit(res.status ?? 0)
+      if (res.error) throw res.error
+      process.exit(res.status ?? 1)
     }
 
     // Keep ENABLE_PROCESSED_INPUT cleared even if other code flips it.
@@ -266,7 +274,8 @@ export const TuiThreadCommand = cmd({
             continue: args.continue,
             sessionID: args.session,
             agent: args.agent,
-            model: args.model,
+            model,
+            localLogin: !external,
             prompt,
             fork: args.fork,
           },

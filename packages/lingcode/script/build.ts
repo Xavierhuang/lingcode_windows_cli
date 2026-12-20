@@ -162,7 +162,7 @@ const targets = singleFlag
 
       return true
     })
-  : allTargets
+  : allTargets.filter((item) => !process.argv.includes("--windows-linux") || item.os !== "darwin")
 
 await $`rm -rf dist`
 

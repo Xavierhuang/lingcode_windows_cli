@@ -15,6 +15,7 @@ import type { Argv } from "yargs"
 import path from "path"
 import { pathToFileURL } from "url"
 import { Effect } from "effect"
+import { resolveModel } from "../terminal"
 import { UI } from "../ui"
 import { effectCmd } from "../effect-cmd"
 import { ServerAuth } from "@/server/auth"
@@ -184,6 +185,15 @@ export const RunCommand = effectCmd({
         type: "boolean",
         describe: "share the session",
       })
+      .option("provider", {
+        type: "string",
+        describe: "provider ID (lingmodel defaults to lingmodel-standard)",
+      })
+      .option("terminal", {
+        type: "boolean",
+        hidden: true,
+        describe: "use the portable terminal interface",
+      })
       .option("model", {
         type: "string",
         alias: ["m"],
@@ -262,6 +272,7 @@ export const RunCommand = effectCmd({
     // Require a usable credential before running. Skip when attaching to a
     // remote server — that server handles its own auth. Prints a sign-in
     // message and exits when not logged in.
+    args.model = resolveModel(args.provider, args.model)
     if (!args.attach) requireLoginOrExit()
     yield* Effect.promise(async () => {
       const rawMessage = [...args.message, ...(args["--"] || [])].join(" ")
@@ -323,7 +334,7 @@ export const RunCommand = effectCmd({
         }
       }
 
-      const root = Filesystem.resolve(process.env.PWD ?? process.cwd())
+      const root = Filesystem.resolve(process.platform === "win32" ? process.cwd() : process.env.PWD ?? process.cwd())
       const directory = (() => {
         if (!args.dir) return args.attach ? undefined : root
         if (args.attach) return args.dir
@@ -380,7 +391,7 @@ export const RunCommand = effectCmd({
         message.trim().length === 0 &&
         !args.command &&
         !args.interactive &&
-        process.platform === "win32" &&
+        (process.platform === "win32" || args.terminal) &&
         Boolean(process.stdout.isTTY && process.stdin.isTTY) &&
         args.format !== "json"
 
@@ -794,6 +805,14 @@ export const RunCommand = effectCmd({
         await share(client, sessionID)
 
         if (!args.interactive) {
+          if (args.terminal && !args.attach && process.stdout.isTTY && process.stdin.isTTY && args.format !== "json") {
+            const { portable } = await import("./run/portable")
+            return portable({
+              client, sessionID, cwd, agent, model: pick(args.model), variant: args.variant,
+              initial: initialInput,
+              create: (model) => createFreshSession(client, { agent, model, variant: args.variant }),
+            })
+          }
           // Bare REPL start (no message, Windows): skip the one-shot request and
           // drop straight into the chat loop below.
           if (!startReplOnly) {

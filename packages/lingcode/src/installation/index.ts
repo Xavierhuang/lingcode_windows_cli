@@ -12,9 +12,16 @@ import semver from "semver"
 import { InstallationChannel, InstallationVersion } from "@lingcode-ai/core/installation/version"
 import { NpmConfig } from "@lingcode-ai/core/npm-config"
 
+declare const OPENCODE_BASELINE: string
+
 const log = Log.create({ service: "installation" })
 
 export type Method = "curl" | "npm" | "yarn" | "pnpm" | "bun" | "brew" | "scoop" | "choco" | "unknown"
+
+export function isScriptInstall(executable: string, platform: NodeJS.Platform) {
+  if (platform === "win32") return /[\\/]programs[\\/]lingcode[\\/]lingcode\.exe$/i.test(executable)
+  return /\/(?:\.local\/bin|\.lingcode\/(?:bin|cli\/bin))\/lingcode$/.test(executable)
+}
 
 export type ReleaseType = "patch" | "minor" | "major"
 
@@ -180,9 +187,7 @@ export const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProce
           // CPU can't execute (STATUS_ILLEGAL_INSTRUCTION). The build script
           // injects `OPENCODE_BASELINE` as a global string ("true"/"false");
           // dev builds without the define fall through to non-baseline.
-          const baselineRaw = (globalThis as unknown as { OPENCODE_BASELINE?: unknown })
-            .OPENCODE_BASELINE
-          const baseline = typeof baselineRaw === "string" && baselineRaw === "true"
+          const baseline = typeof OPENCODE_BASELINE === "string" && OPENCODE_BASELINE === "true"
           const arch =
             process.arch === "arm64" ? "arm64" : baseline ? "x64-baseline" : "x64"
           const version = target.startsWith("v") ? target : `v${target}`
@@ -288,17 +293,7 @@ export const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProce
         }
       }),
       method: Effect.fn("Installation.method")(function* () {
-        if (process.execPath.includes(path.join(".lingcode", "bin"))) return "curl" as Method
-        if (process.execPath.includes(path.join(".local", "bin"))) return "curl" as Method
-        // Windows install via install-cli.ps1 lands the .exe in
-        // %LOCALAPPDATA%\Programs\lingcode\lingcode.exe — treat that as the
-        // "curl" (binary self-update) method.
-        if (
-          process.platform === "win32" &&
-          process.execPath.toLowerCase().includes(path.join("programs", "lingcode").toLowerCase())
-        ) {
-          return "curl" as Method
-        }
+        if (isScriptInstall(process.execPath, process.platform)) return "curl" as Method
         const exec = process.execPath.toLowerCase()
 
         const checks: Array<{ name: Method; command: () => Effect.Effect<string> }> = [

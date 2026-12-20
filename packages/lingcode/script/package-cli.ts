@@ -3,7 +3,7 @@
 // Package the compiled `dist/lingcode-<target>/` directories into the exact
 // archive names the lingcode.dev installers and `lingcode upgrade` fetch:
 //
-//   https://lingcode.dev/lingcode-<target>-v<version>.zip
+//   GitHub Releases: lingcode-<target>-v<version>.zip
 //   https://lingcode.dev/cliv2-latest.json
 //
 // Each zip contains the `lingcode-<target>/bin/lingcode{,.exe}` layout that
@@ -92,10 +92,7 @@ const manifest = {
   version: vtag,
   channel,
   released_at: new Date().toISOString(),
-  _comment:
-    "Source of truth for `lingcode upgrade` (CLIv2 curl/PowerShell installs). Bump this in lockstep with the " +
-    "install-cli.* scripts whenever a new rcN or stable release goes live. The CLI derives artifact URLs from this " +
-    "version: https://lingcode.dev/lingcode-{os}-{arch}-{version}.{zip|tar.gz}.",
+  _comment: "Windows and Linux CLI upgrades use the versioned archives on github.com/Xavierhuang/lingcode_windows_cli/releases.",
 }
 await Bun.write(path.join(outDir, "cliv2-latest.json"), JSON.stringify(manifest, null, 2) + "\n")
 console.log(`wrote cliv2-latest.json (version ${vtag}, channel ${channel})`)

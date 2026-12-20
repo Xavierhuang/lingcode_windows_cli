@@ -1,5 +1,6 @@
 import yargs from "yargs"
 import { hideBin } from "yargs/helpers"
+import { LoginCommand } from "./cli/lingmodel-login"
 import { RunCommand } from "./cli/cmd/run"
 import { BuildCommand } from "./cli/cmd/build"
 import { GenerateCommand } from "./cli/cmd/generate"
@@ -170,6 +171,8 @@ const cli = yargs(args)
   .command(AcpCommand)
   .command(McpCommand)
   .command(TuiThreadCommand)
+  .command({ ...TuiThreadCommand, command: "tui [project]", describe: "open an interactive coding session" })
+  .command(LoginCommand)
   .command(AttachCommand)
   .command(RunCommand)
   .command(BuildCommand)
