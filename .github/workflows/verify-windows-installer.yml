@@ -1,0 +1,71 @@
+name: Verify published Windows installer
+
+# Exercise the public PowerShell install path on disposable Windows hosts.
+# Use the reviewed website script digest. No checkout, secrets or write token.
+on:
+  workflow_dispatch:
+    inputs:
+      installer_sha256:
+        description: SHA-256 of the reviewed install-cli.ps1
+        required: true
+        type: string
+      version:
+        description: Expected latest tag
+        required: true
+        type: string
+      previous:
+        description: Previous tag to test an upgrade from
+        required: true
+        type: string
+permissions: {}
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      SCRIPT_DIGEST: ${{ inputs.installer_sha256 }}
+      CURRENT_TAG: ${{ inputs.version }}
+      OLD_TAG: ${{ inputs.previous }}
+      OPENCODE_DISABLE_MODELS_FETCH: "1"
+      OPENCODE_DISABLE_AUTOUPDATE: "1"
+      OPENCODE_DISABLE_DEFAULT_PLUGINS: "1"
+    steps:
+      - name: Check live installation and in-place upgrade
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          foreach ($tag in @($env:CURRENT_TAG, $env:OLD_TAG)) {
+            if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$') { throw 'Invalid release tag' }
+          }
+          $file = Join-Path $env:RUNNER_TEMP 'install-cli.ps1'
+          Invoke-WebRequest -UseBasicParsing 'https://lingcode.dev/install-cli.ps1' -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:SCRIPT_DIGEST) {
+            throw 'Installer differs from the reviewed script'
+          }
+          $install = [ScriptBlock]::Create([IO.File]::ReadAllText($file))
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\lingcode\lingcode.exe'
+          function Assert-LingCodeVersion([string]$expected) {
+            $actual = (& $exe --version | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0 -or $actual -ne $expected) {
+              throw "Expected $expected, got $actual"
+            }
+            Write-Host "Verified $env:PROCESSOR_ARCHITECTURE $actual"
+          }
+          & $install
+          Assert-LingCodeVersion $env:CURRENT_TAG
+          $fresh = (Get-FileHash $exe).Hash
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if ($userPath -notcontains (Split-Path $exe)) { throw 'Missing PATH entry' }
+          $env:LINGCODE_TS_VERSION = $env:OLD_TAG
+          & $install
+          Assert-LingCodeVersion $env:OLD_TAG
+          Remove-Item Env:LINGCODE_TS_VERSION
+          & $exe upgrade
+          Assert-LingCodeVersion $env:CURRENT_TAG
+          if ((Get-FileHash $exe).Hash -ne $fresh) { throw 'Upgraded binary differs from fresh install' }
+          Write-Host 'Fresh install and upgrade match.'
