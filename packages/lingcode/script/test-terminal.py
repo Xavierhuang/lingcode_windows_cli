@@ -81,7 +81,7 @@ def test(root, server):
                 if not block:
                     break
                 output.put(block)
-        except EOFError:
+        except (EOFError, ConnectionAbortedError):
             pass
         except Exception as error:
             if error.__class__.__name__ != "EOF":
@@ -101,6 +101,8 @@ def test(root, server):
             if needle in buffer:
                 buffer = buffer.split(needle, 1)[1]
                 return
+            if "Command failed:" in buffer or "fatal:" in buffer:
+                raise AssertionError((needle, buffer[-2000:]))
             left = deadline - time.monotonic()
             if left <= 0 or output.empty() and not child.isalive():
                 raise AssertionError((needle, buffer[-2000:]))

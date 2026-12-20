@@ -15,7 +15,14 @@ export type Worker = Awaited<ReturnType<typeof workerCopy>>
 
 async function git(root: string, args: string[], privateRepo = false) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
-  if (privateRepo) Object.assign(env, { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: os.devNull })
+  // Git for Windows cannot open the Win32 null device as a config file.
+  // The new private repo has no global config. An absent regular path works
+  // on both platforms and keeps the user's filters and hooks out of git add.
+  if (privateRepo)
+    Object.assign(env, {
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: path.join(root, ".git", "no-global-config"),
+    })
   const { stdout } = await run("git", ["-c", "core.fsmonitor=false", ...args], {
     cwd: root,
     env,

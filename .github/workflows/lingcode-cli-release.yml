@@ -151,17 +151,21 @@ jobs:
           done
 
       - name: Check the packaged background workflow in a pseudo-terminal
-        if: matrix.runner == 'windows-latest' || matrix.runner == 'ubuntu-latest'
+        if: matrix.runner != 'windows-11-arm'
         shell: bash
         env:
           PYTHONUTF8: "1"
+          TARGETS: ${{ matrix.targets }}
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" == Windows ]]; then
             python -m pip install --only-binary=:all: pywinpty
-            exe=lingcode-windows-x64/bin/lingcode.exe
           else
             python -m pip install --only-binary=:all: pexpect
-            exe=lingcode-linux-x64/bin/lingcode
           fi
-          python packages/lingcode/script/test-terminal.py "$(python -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$exe" | tr -d '\r')"
+          for target in $TARGETS; do
+            sha256sum "lingcode-$target.zip"
+            exe="lingcode-$target/bin/lingcode"
+            if [[ "$target" == windows-* ]]; then exe="$exe.exe"; fi
+            python packages/lingcode/script/test-terminal.py "$(python -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$exe" | tr -d '\r')"
+          done
