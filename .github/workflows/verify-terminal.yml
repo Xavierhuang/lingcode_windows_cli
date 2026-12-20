@@ -1,0 +1,86 @@
+name: Test packaged terminal
+run-name: Verify terminal from build ${{ inputs.build }}
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: Run ID from the main branch CLI release workflow
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  terminal:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            targets: windows-x64 windows-x64-baseline
+          - os: windows-11-arm
+            targets: windows-arm64
+          - os: ubuntu-latest
+            targets: linux-x64 linux-x64-baseline
+          - os: ubuntu-24.04-arm
+            targets: linux-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - name: Require a release build from this repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD" | python -c 'import json,os,sys
+          run=json.load(sys.stdin)
+          assert run["path"]==".github/workflows/lingcode-cli-release.yml"
+          assert run["head_branch"]=="main" and run["head_repository"]["full_name"]==os.environ["GITHUB_REPOSITORY"]
+          assert run["event"]=="workflow_dispatch"
+          print("Release source",run["head_sha"])'
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packages/lingcode/script
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-binaries
+          run-id: ${{ inputs.build }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Exercise the packaged program in a pseudo-terminal
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+          TARGETS: ${{ matrix.targets }}
+          OPENCODE_DISABLE_AUTOUPDATE: "1"
+          OPENCODE_DISABLE_MODELS_FETCH: "1"
+          OPENCODE_DISABLE_DEFAULT_PLUGINS: "1"
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m pip install --only-binary=:all: pywinpty
+          else
+            python -m pip install --only-binary=:all: pexpect
+          fi
+          for target in $TARGETS; do
+            sha256sum "lingcode-$target.zip"
+            exe="./lingcode-$target/bin/lingcode"
+            if [[ "$target" == windows-* ]]; then
+              pwsh -NoProfile -NonInteractive -Command "Expand-Archive -LiteralPath 'lingcode-$target.zip' -DestinationPath . -Force"
+              exe="$exe.exe"
+            else
+              unzip -q "lingcode-$target.zip"
+            fi
+            "$exe" --version
+            python packages/lingcode/script/test-terminal.py "$(python -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$exe" | tr -d '\r')"
+          done

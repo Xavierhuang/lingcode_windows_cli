@@ -43,7 +43,9 @@ class Fixture(BaseHTTPRequestHandler):
 def launch(args, env, directory):
     if os.name == "nt":
         from winpty import PtyProcess
-        return PtyProcess.spawn(subprocess.list2cmdline(args), env=env, cwd=str(directory), dimensions=(40, 140))
+        # PyWinPTY quotes argv itself. Passing a pre-quoted string doubles
+        # the quotes around paths with spaces on Windows.
+        return PtyProcess.spawn(args, env=env, cwd=str(directory), dimensions=(40, 140))
     import pexpect
     return pexpect.spawn(args[0], args[1:], env=env, cwd=str(directory), encoding="utf-8", dimensions=(40, 140))
 
