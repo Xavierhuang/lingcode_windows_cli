@@ -18,6 +18,7 @@ file references, generated 2026-06-19.
 
 | Workflow | Parity | One-line verdict |
 |---|---|---|
+| Background work in `lingcode tui` | Matched | Three Git copies, Tab and `/switch N`, `/diff`, conflict-checked `/apply N`, undo, redo, steering, queues and cancellation (rc21) |
 | ACP server | ~95% | Effectively interchangeable; both ACP v1 over stdio, target Zed |
 | run / ask headless | Divergent | Swift more scriptable; this CLI has cleaner `provider/model` resolution |
 | serve HTTP | ~70% | Bigger REST API here; bearer auth + `--workspace-root` + `--max-concurrent` now matched (rc15) |

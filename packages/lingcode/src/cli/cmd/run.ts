@@ -410,7 +410,7 @@ export const RunCommand = effectCmd({
         : [
             {
               permission: "question",
-              action: "deny",
+              action: args.terminal && !args.attach && process.stdin.isTTY && process.stdout.isTTY && args.format !== "json" ? "allow" : "deny",
               pattern: "*",
             },
             {
@@ -810,7 +810,8 @@ export const RunCommand = effectCmd({
             return portable({
               client, sessionID, cwd, agent, model: pick(args.model), variant: args.variant,
               initial: initialInput,
-              create: (model) => createFreshSession(client, { agent, model, variant: args.variant }),
+              connect: (directory) => createOpencodeClient({ baseUrl: "http://opencode.internal", fetch: fetchFn, directory }),
+              create: (sdk, model) => createFreshSession(sdk, { agent, model, variant: args.variant }),
             })
           }
           // Bare REPL start (no message, Windows): skip the one-shot request and

@@ -124,12 +124,15 @@ export const TuiThreadCommand = cmd({
     const model = resolveModel(args.provider, args.model)
     requireLoginOrExit()
 
-    // On Windows the full-screen TUI (opentui) crashes on Bun-for-Windows, so
-    // bare `lingcode` would hang. Instead launch the working readline chat REPL
-    // by delegating to `lingcode run` (no message → starts an empty REPL).
-    if (process.platform === "win32") {
-      const fwd = ["run"]
-      if (args._[0] === "tui") fwd.push("--terminal")
+    // Explicit local tui has the same workspace commands on both platforms.
+    // Keep the native Linux renderer for bare startup and server options.
+    const network = process.argv.some((arg) => /^--(port|hostname|mdns|mdns-domain|cors)(=|$)/.test(arg))
+    const terminal = args._[0] === "tui"
+    if (process.platform === "win32" || (terminal && !network)) {
+      const fwd =
+        typeof OPENCODE_WORKER_PATH === "undefined" ? ["run", "--conditions=browser", process.argv[1], "run"] : ["run"]
+      if (terminal) fwd.push("--terminal")
+      if (process.argv.includes("--pure")) fwd.push("--pure")
       if (model) fwd.push("--model", model)
       if (args.agent) fwd.push("--agent", String(args.agent))
       if (args.continue) fwd.push("--continue")

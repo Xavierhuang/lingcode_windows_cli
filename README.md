@@ -84,10 +84,30 @@ Sign in with your browser on the same computer. If you work over SSH, use
 `lingcode providers login` for manual token entry. In a local session,
 `/login` renews your LingModel credentials.
 
-Use `/sessions`, `/new`, `/fork`, `/undo` and `/redo` to manage your work.
-Linux uses the interactive session picker. On Windows, use `/switch N` after
-`/sessions`, submit a follow-up to queue it, and use `/cancel` to stop work.
-Windows keeps the classic text prompt available via bare `lingcode`.
+In a trusted Git project, start `lingcode tui` on either platform. Try this in
+a fresh session, waiting for the worker to finish before applying its changes.
+
+```text
+/bg Add a regression test for the parser
+/switch 2
+/diff
+/switch 1
+/apply 2
+```
+
+Up to three background sessions can work in separate temporary copies. Use
+`/sessions` to find their numbers, Tab to cycle, and `/path` to check the
+current directory. `/diff` previews the last turn. `/apply N` brings in all
+changes since the last successful apply. If any affected file has changed in
+your project, the entire apply stops. `/undo` and `/redo` include applied edits.
+
+Copies include dirty and untracked files. Ignored files, links and files over
+8 MiB are excluded, with a 256 MiB checkpoint limit. Commands retain your
+system permissions. Apply changes before quitting to keep them.
+
+Use `/new` or `/fork` for project chats. Enter steers active work, `/queue TASK`
+requests a follow-up turn and `/cancel` stops the task and clears its queue.
+Bare `lingcode` keeps the Linux session picker and the Windows classic prompt.
 
 Run `lingcode upgrade` to update. If an older Linux build cannot detect your
 installation, rerun the official Linux installer above.
