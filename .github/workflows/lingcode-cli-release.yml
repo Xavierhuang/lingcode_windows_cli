@@ -5,11 +5,10 @@ run-name: "lingcode CLI ${{ inputs.version }}"
 #
 # Builds all 9 Windows and Linux targets on Linux (where the @opentui/core native variants
 # extract correctly — they do NOT on Windows), packages them into the exact
-# archive names the lingcode.dev installers fetch, and publishes them.
+# archive names the lingcode.dev installers fetch, and tests them.
 #
-# Unlike the inherited publish.yml (gated to anomalyco/opencode), this runs on
-# THIS fork. No Azure code signing — v0.9.x ships unsigned (SmartScreen warns
-# on first run; documented in README).
+# Azure signing is a separate, publisher-authorized step. This workflow
+# produces unsigned candidates only. See README before publishing.
 #
 # Trigger from the Actions tab → "lingcode-cli-release" → Run workflow.
 
@@ -21,9 +20,9 @@ on:
         required: true
         type: string
       publish_github_release:
-        description: "Stage a new GitHub draft for review after native checks"
+        description: "Stage an unsigned private draft for publisher signing"
         required: false
-        default: true
+        default: false
         type: boolean
 
 permissions:
@@ -104,7 +103,7 @@ jobs:
           tag="v${VERSION#v}"
           sed -i 's|  latest/|  |' SHA256SUMS
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "LingCode CLI $tag for Windows and Linux" --notes "LingCode CLI $tag" \
+            --title "LingCode CLI $tag for Windows and Linux" --notes "UNSIGNED CANDIDATE. Sign and verify Windows executables and installer, repack ZIPs, and regenerate SHA256SUMS before publishing." \
             *.zip latest/*.zip cliv2-latest.json SHA256SUMS
 
   smoke:

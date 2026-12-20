@@ -36,13 +36,23 @@ to pick up the PATH change if it wasn't already configured.
 ### Windows
 
 ```powershell
-iwr -useb https://lingcode.dev/install-cli.ps1 | iex
+$file = Join-Path $env:TEMP "install-cli.ps1"
+Invoke-WebRequest -UseBasicParsing https://lingcode.dev/install-cli.ps1 -OutFile $file
+$sig = Get-AuthenticodeSignature -LiteralPath $file
+if ($sig.Status -ne "Valid" -or !$sig.TimeStamperCertificate -or
+    $sig.SignerCertificate.GetNameInfo("SimpleName", $false) -ne "lingcode") {
+    throw "Invalid LingCode installer signature"
+}
+& $file
 ```
 
 Installs to `%LOCALAPPDATA%\Programs\lingcode\`, adds it to the User PATH,
 broadcasts a settings-change event so new terminals see the change without
-reboot. Windows builds in v0.9.x are unsigned. Check the download against
-`SHA256SUMS` on the release page before running it.
+reboot. Starting with v0.9.0-rc23, the PowerShell installer and the three
+Windows executables carry timestamped Authenticode signatures from `lingcode`.
+The installer verifies the extracted executable before replacing your existing
+CLI. It refuses unsigned releases, including rc22. Use `SHA256SUMS` on the
+release page to check the ZIP files.
 
 ### macOS
 
@@ -175,10 +185,14 @@ The 12 packages we deleted from upstream opencode are listed in STATUS.md.
 
 Open PRs, bugs, feature requests at [github.com/Xavierhuang/LingCode](https://github.com/Xavierhuang/LingCode).
 
-The `lingcode-cli-release` workflow builds Windows and Linux archives, checks
-their versionless aliases, and stages a GitHub draft. Verify the native smoke
-tests before publishing it as latest. Then deploy the release's
-`cliv2-latest.json` with the website so existing installations can find it.
+The `lingcode-cli-release` workflow builds and tests unsigned candidates.
+Keep the draft private until all three Windows executables and the PowerShell
+installer have valid, timestamped Authenticode signatures from `lingcode`.
+Repack the Windows ZIPs with the verified executables, replace both sets of
+download names, and regenerate `SHA256SUMS`. Publish after the signed executables
+pass native tests. Deploy the exact signed `install-cli.ps1` bytes and the
+new `cliv2-latest.json`, then run `verify-windows-installer.yml` to check both
+fresh installs and upgrades. Any change to the script requires a new signature.
 
 ## Attribution
 

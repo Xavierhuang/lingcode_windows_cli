@@ -47,6 +47,15 @@ jobs:
           if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $env:SCRIPT_DIGEST) {
             throw 'Installer differs from the reviewed script'
           }
+          function Assert-Publisher([string]$path) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $path
+            if ($sig.Status -ne 'Valid' -or !$sig.TimeStamperCertificate -or
+                $sig.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'lingcode') {
+              throw "Missing or invalid timestamped lingcode signature on $path"
+            }
+            Write-Host "Verified publisher and timestamp for $path"
+          }
+          Assert-Publisher $file
           $install = [ScriptBlock]::Create([IO.File]::ReadAllText($file))
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\lingcode\lingcode.exe'
           function Assert-LingCodeVersion([string]$expected) {
@@ -56,16 +65,60 @@ jobs:
             }
             Write-Host "Verified $env:PROCESSOR_ARCHITECTURE $actual"
           }
-          & $install
+          & $file
+          Assert-Publisher $exe
           Assert-LingCodeVersion $env:CURRENT_TAG
           $fresh = (Get-FileHash $exe).Hash
           $userPath = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
           if ($userPath -notcontains (Split-Path $exe)) { throw 'Missing PATH entry' }
+          # Check the downloaded ZIPs even for a CPU variant not selected on this runner.
+          $variants = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64','x64-baseline' }
+          foreach ($variant in $variants) {
+            $zip = Join-Path $env:RUNNER_TEMP "$variant.zip"
+            $dir = Join-Path $env:RUNNER_TEMP $variant
+            $url = "https://github.com/Xavierhuang/lingcode_windows_cli/releases/download/$env:CURRENT_TAG/lingcode-windows-$variant-$env:CURRENT_TAG.zip"
+            Invoke-WebRequest -UseBasicParsing $url -OutFile $zip
+            Expand-Archive -LiteralPath $zip -DestinationPath $dir
+            $binary = Join-Path $dir "lingcode-windows-$variant/bin/lingcode.exe"
+            Assert-Publisher $binary
+            Write-Host "Published $variant SHA256 $((Get-FileHash $binary).Hash)"
+          }
           $env:LINGCODE_TS_VERSION = $env:OLD_TAG
-          & $install
+          if ($env:OLD_TAG -eq 'v0.9.0-rc22') {
+            # Verify refusal before testing an upgrade from the last unsigned release.
+            $rejected = $false
+            try { & $install } catch {
+              if ($_.Exception.Message -notlike '*invalid timestamped publisher signature*') { throw }
+              $rejected = $true
+            }
+            if (!$rejected -or (Get-FileHash $exe).Hash -ne $fresh) {
+              throw 'Installer must reject the unsigned archive and preserve the installed CLI'
+            }
+            Write-Host 'Unsigned installation rejected and previous CLI preserved.'
+            # Seed this disposable runner only from a pinned historical fixture.
+            $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' }
+                    elseif ('Win32.CpuFeatures' -as [type] -and [Win32.CpuFeatures]::IsProcessorFeaturePresent(40)) { 'x64' }
+                    else { 'x64-baseline' }
+            $pins = @{
+              'x64' = '832be32b3ef5e326dc7dca035ea3ad78383e44732f3eb0ec2180ce59922b0705'
+              'arm64' = 'bf7ef67d1868daf11bdc10b8214e0f6b2adf9c7355d68a83c6c3f6d23079a8f5'
+              'x64-baseline' = 'daa48b1763acd24b5ac3970b67a6f197f2e7816262cfda4479ea5c426dc37046'
+            }
+            $zip = Join-Path $env:RUNNER_TEMP 'previous.zip'
+            $dir = Join-Path $env:RUNNER_TEMP 'previous'
+            Invoke-WebRequest -UseBasicParsing "https://github.com/Xavierhuang/lingcode_windows_cli/releases/download/v0.9.0-rc22/lingcode-windows-$arch-v0.9.0-rc22.zip" -OutFile $zip
+            if ((Get-FileHash $zip).Hash -ne $pins[$arch]) { throw 'Invalid historical archive' }
+            Expand-Archive -LiteralPath $zip -DestinationPath $dir
+            Copy-Item "$dir/lingcode-windows-$arch/bin/lingcode.exe" $exe -Force
+          } else {
+            & $install
+            Assert-Publisher $exe
+          }
           Assert-LingCodeVersion $env:OLD_TAG
           Remove-Item Env:LINGCODE_TS_VERSION
           & $exe upgrade
+          if ($LASTEXITCODE -ne 0) { throw "Upgrade failed" }
+          Assert-Publisher $exe
           Assert-LingCodeVersion $env:CURRENT_TAG
           if ((Get-FileHash $exe).Hash -ne $fresh) { throw 'Upgraded binary differs from fresh install' }
           Write-Host 'Fresh install and upgrade match.'
